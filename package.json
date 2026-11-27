@@ -1,39 +1,27 @@
 {
-	"name": "flytripvisa-mini-app",
-	"description": "A simple chat application powered by Cloudflare Workers AI",
-	"cloudflare": {
-		"label": "LLM Chat App",
-		"products": [
-			"Workers",
-			"Workers AI",
-			"AI Gateway"
-		],
-		"categories": [
-			"ai"
-		],
-		"docs_url": "https://developers.cloudflare.com/workers-ai/",
-		"preview_icon_url": "https://imagedelivery.net/wSMYJvS3Xw-n339CbDyDIA/a974bd55-20c6-4656-fa29-1551d43ddc00/public",
-		"preview_image_url": "https://imagedelivery.net/wSMYJvS3Xw-n339CbDyDIA/65dd8441-89d3-491d-c5a1-0a000d070700/preview",
-		"publish": true
-	},
-	"devDependencies": {
-		"@cloudflare/vitest-pool-workers": "0.21.3",
-		"@cloudflare/workers-types": "^5.20261102.1",
-		"@types/node": "24.10.1",
-		"@vitest/runner": "4.1.10",
-		"@vitest/snapshot": "4.1.10",
-		"typescript": "5.9.3",
-		"vitest": "4.1.10",
-		"wrangler": "4.136.1"
-	},
-	"private": true,
-	"scripts": {
-		"cf-typegen": "wrangler types",
-		"check": "tsc --noEmit && wrangler deploy --dry-run",
-		"deploy": "wrangler deploy",
-		"dev": "wrangler dev",
-		"e2e:dev": "wrangler dev --config wrangler.e2e.jsonc",
-		"start": "wrangler dev",
-		"test": "vitest"
-	}
+  "name": "flytripvisa-mini-app",
+  "version": "1.0.0",
+  "description": "FlyTripVisa - AI Powered Visa, Flights, Hotels & eSIM platform on Cloudflare Workers",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "wrangler deploy --dry-run",
+    "deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute flytripvisa-db --file=./schema.sql --local",
+    "db:init:remote": "wrangler d1 execute flytripvisa-db --file=./schema.sql --remote",
+    "types": "wrangler types",
+    "test": "vitest run",
+    "cf-typegen": "wrangler types"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.5.0",
+    "@cloudflare/workers-types": "^4.20250313.0",
+    "typescript": "^5.5.4",
+    "vitest": "^2.1.9",
+    "wrangler": "^3.114.0"
+  },
+  "dependencies": {
+    "agents": "^0.0.40"
+  }
 }

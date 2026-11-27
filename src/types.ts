@@ -30,7 +30,7 @@ export interface Application {
 export interface ChatMessage {
   id?: number;
   session_id: string;
-  role: 'user' | 'assistant';
+  role: 'user' | 'travel assistant' | 'travel consultant';
   content: string;
   created_at?: string;
 }

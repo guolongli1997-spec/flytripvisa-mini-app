@@ -1,230 +1,117 @@
-/**
- * LLM Chat App Frontend
- *
- * Handles the chat UI interactions and communication with the backend API.
- */
+// FlyTripVisa AI chat client — works with /api/chat on the Worker.
+// Wire-up for index.html hero input, bottom-tab AI button and the chat popup,
+// plus any .chat-btn elements on other pages.
 
-// DOM elements
-const chatMessages = document.getElementById("chat-messages");
-const userInput = document.getElementById("user-input");
-const sendButton = document.getElementById("send-button");
-const typingIndicator = document.getElementById("typing-indicator");
+(function () {
+  const API_URL = '/api/chat';
+  let sessionId = localStorage.getItem('flytrip_session') || null;
+  let sending = false;
 
-// Chat state
-let chatHistory = [
-	{
-		role: "assistant",
-		content:
-			"Hello! I'm an LLM chat app powered by Cloudflare Workers AI. How can I help you today?",
-	},
-];
-let isProcessing = false;
+  const popupOverlay = document.getElementById('chatPopupOverlay');
+  const popupMessages = document.getElementById('chatPopupMessages');
+  const popupInput = document.getElementById('chatPopupInput');
+  const popupSendBtn = document.getElementById('chatPopupSendBtn');
+  const closePopupBtn = document.getElementById('closeChatPopupBtn');
+  const navAiChatBtn = document.getElementById('navAiChatBtn');
+  const heroInput = document.getElementById('aiChatInput');
+  const heroSendBtn = document.getElementById('aiChatSendBtn');
 
-// Auto-resize textarea as user types
-userInput.addEventListener("input", function () {
-	this.style.height = "auto";
-	this.style.height = this.scrollHeight + "px";
-});
+  const esc = (s) =>
+    String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Send message on Enter (without Shift)
-userInput.addEventListener("keydown", function (e) {
-	if (e.key === "Enter" && !e.shiftKey) {
-		e.preventDefault();
-		sendMessage();
-	}
-});
+  function addMsg(text, role, isError) {
+    const div = document.createElement('div');
+    div.className = 'chat-msg ' + role + (isError ? ' error' : '');
+    div.textContent = text;
+    popupMessages.appendChild(div);
+    popupMessages.scrollTop = popupMessages.scrollHeight;
+    return div;
+  }
 
-// Send button click handler
-sendButton.addEventListener("click", sendMessage);
+  function addRetry(retryText) {
+    const wrap = document.createElement('div');
+    const btn = document.createElement('button');
+    btn.className = 'chat-retry-btn';
+    btn.textContent = '↻ Retry';
+    btn.addEventListener('click', () => {
+      wrap.remove();
+      send(retryText);
+    });
+    wrap.appendChild(btn);
+    popupMessages.appendChild(wrap);
+    popupMessages.scrollTop = popupMessages.scrollHeight;
+  }
 
-/**
- * Sends a message to the chat API and processes the response
- */
-async function sendMessage() {
-	const message = userInput.value.trim();
+  async function send(text) {
+    const message = (text || '').trim();
+    if (!message || sending) return;
+    sending = true;
+    popupSendBtn && (popupSendBtn.disabled = true);
+    heroSendBtn && (heroSendBtn.disabled = true);
 
-	// Don't send empty messages
-	if (message === "" || isProcessing) return;
+    addMsg(message, 'user');
+    if (popupInput) popupInput.value = '';
 
-	// Disable input while processing
-	isProcessing = true;
-	userInput.disabled = true;
-	sendButton.disabled = true;
+    const typing = addMsg('FlyTrip AI is typing…', 'bot');
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message, session_id: sessionId }),
+      });
+      const data = await res.json();
+      typing.remove();
+      if (data.ok) {
+        sessionId = data.data.session_id || sessionId;
+        if (sessionId) localStorage.setItem('flytrip_session', sessionId);
+        addMsg(data.data.reply, 'bot');
+      } else {
+        addMsg(data.error || 'Service temporarily unavailable.', 'bot', true);
+        addRetry(message);
+      }
+    } catch (err) {
+      typing.remove();
+      addMsg('Network error — please check your connection and try again.', 'bot', true);
+      addRetry(message);
+    } finally {
+      sending = false;
+      popupSendBtn && (popupSendBtn.disabled = false);
+      heroSendBtn && (heroSendBtn.disabled = false);
+    }
+  }
 
-	// Add user message to chat
-	addMessageToChat("user", message);
+  function openPopup() {
+    if (!popupOverlay) return;
+    popupOverlay.classList.add('open');
+    if (document.body) document.body.style.overflow = 'hidden';
+    setTimeout(() => popupInput && popupInput.focus(), 250);
+  }
+  function closePopup() {
+    if (!popupOverlay) return;
+    popupOverlay.classList.remove('open');
+    if (document.body) document.body.style.overflow = '';
+  }
 
-	// Clear input
-	userInput.value = "";
-	userInput.style.height = "auto";
+  // Bottom tab AI button + close button
+  navAiChatBtn && navAiChatBtn.addEventListener('click', openPopup);
+  closePopupBtn && closePopupBtn.addEventListener('click', closePopup);
+  popupOverlay && popupOverlay.addEventListener('click', (e) => { if (e.target === popupOverlay) closePopup(); });
 
-	// Show typing indicator
-	typingIndicator.classList.add("visible");
+  // Popup send (button + Enter)
+  popupSendBtn && popupSendBtn.addEventListener('click', () => send(popupInput.value));
+  popupInput && popupInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(popupInput.value); });
 
-	// Add message to history
-	chatHistory.push({ role: "user", content: message });
+  // Hero quick-ask box: pre-fills popup then opens it
+  function heroAsk() {
+    const text = (heroInput && heroInput.value) || '';
+    openPopup();
+    if (text.trim()) { send(text); if (heroInput) heroInput.value = ''; }
+  }
+  heroSendBtn && heroSendBtn.addEventListener('click', heroAsk);
+  heroInput && heroInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') heroAsk(); });
 
-	try {
-		// Create new assistant response element
-		const assistantMessageEl = document.createElement("div");
-		assistantMessageEl.className = "message assistant-message";
-		assistantMessageEl.innerHTML = "<p></p>";
-		chatMessages.appendChild(assistantMessageEl);
-		const assistantTextEl = assistantMessageEl.querySelector("p");
-
-		// Scroll to bottom
-		chatMessages.scrollTop = chatMessages.scrollHeight;
-
-		// Send request to API
-		const response = await fetch("/api/chat", {
-			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-			},
-			body: JSON.stringify({
-				messages: chatHistory,
-			}),
-		});
-
-		// Handle errors
-		if (!response.ok) {
-			throw new Error("Failed to get response");
-		}
-		if (!response.body) {
-			throw new Error("Response body is null");
-		}
-
-		// Process streaming response
-		const reader = response.body.getReader();
-		const decoder = new TextDecoder();
-		let responseText = "";
-		let buffer = "";
-		const flushAssistantText = () => {
-			assistantTextEl.textContent = responseText;
-			chatMessages.scrollTop = chatMessages.scrollHeight;
-		};
-
-		let sawDone = false;
-		while (true) {
-			const { done, value } = await reader.read();
-
-			if (done) {
-				// Process any remaining complete events in buffer
-				const parsed = consumeSseEvents(buffer + "\n\n");
-				for (const data of parsed.events) {
-					if (data === "[DONE]") {
-						break;
-					}
-					try {
-						const jsonData = JSON.parse(data);
-						// Handle both Workers AI format (response) and OpenAI format (choices[0].delta.content)
-						let content = "";
-						if (
-							typeof jsonData.response === "string" &&
-							jsonData.response.length > 0
-						) {
-							content = jsonData.response;
-						} else if (jsonData.choices?.[0]?.delta?.content) {
-							content = jsonData.choices[0].delta.content;
-						}
-						if (content) {
-							responseText += content;
-							flushAssistantText();
-						}
-					} catch (e) {
-						console.error("Error parsing SSE data as JSON:", e, data);
-					}
-				}
-				break;
-			}
-
-			// Decode chunk
-			buffer += decoder.decode(value, { stream: true });
-			const parsed = consumeSseEvents(buffer);
-			buffer = parsed.buffer;
-			for (const data of parsed.events) {
-				if (data === "[DONE]") {
-					sawDone = true;
-					buffer = "";
-					break;
-				}
-				try {
-					const jsonData = JSON.parse(data);
-					// Handle both Workers AI format (response) and OpenAI format (choices[0].delta.content)
-					let content = "";
-					if (
-						typeof jsonData.response === "string" &&
-						jsonData.response.length > 0
-					) {
-						content = jsonData.response;
-					} else if (jsonData.choices?.[0]?.delta?.content) {
-						content = jsonData.choices[0].delta.content;
-					}
-					if (content) {
-						responseText += content;
-						flushAssistantText();
-					}
-				} catch (e) {
-					console.error("Error parsing SSE data as JSON:", e, data);
-				}
-			}
-			if (sawDone) {
-				break;
-			}
-		}
-
-		// Add completed response to chat history
-		if (responseText.length > 0) {
-			chatHistory.push({ role: "assistant", content: responseText });
-		}
-	} catch (error) {
-		console.error("Error:", error);
-		addMessageToChat(
-			"assistant",
-			"Sorry, there was an error processing your request.",
-		);
-	} finally {
-		// Hide typing indicator
-		typingIndicator.classList.remove("visible");
-
-		// Re-enable input
-		isProcessing = false;
-		userInput.disabled = false;
-		sendButton.disabled = false;
-		userInput.focus();
-	}
-}
-
-/**
- * Helper function to add message to chat
- */
-function addMessageToChat(role, content) {
-	const messageEl = document.createElement("div");
-	messageEl.className = `message ${role}-message`;
-	messageEl.innerHTML = `<p>${content}</p>`;
-	chatMessages.appendChild(messageEl);
-
-	// Scroll to bottom
-	chatMessages.scrollTop = chatMessages.scrollHeight;
-}
-
-function consumeSseEvents(buffer) {
-	let normalized = buffer.replace(/\r/g, "");
-	const events = [];
-	let eventEndIndex;
-	while ((eventEndIndex = normalized.indexOf("\n\n")) !== -1) {
-		const rawEvent = normalized.slice(0, eventEndIndex);
-		normalized = normalized.slice(eventEndIndex + 2);
-
-		const lines = rawEvent.split("\n");
-		const dataLines = [];
-		for (const line of lines) {
-			if (line.startsWith("data:")) {
-				dataLines.push(line.slice("data:".length).trimStart());
-			}
-		}
-		if (dataLines.length === 0) continue;
-		events.push(dataLines.join("\n"));
-	}
-	return { events, buffer: normalized };
-}
+  // Generic .chat-btn hooks for other pages
+  document.querySelectorAll('.chat-btn').forEach((el) =>
+    el.addEventListener('click', () => { openPopup(); })
+  );
+})();

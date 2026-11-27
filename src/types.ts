@@ -1,4 +1,4 @@
-// Shared types & Cloudflare Workers bindings for FlyTripVisa
+// Shared types & Cloudflare Workers bindings for FlyTripVisa.site
 
 export interface Env {
   DB: D1Database;            // D1 binding (see wrangler.jsonc)
